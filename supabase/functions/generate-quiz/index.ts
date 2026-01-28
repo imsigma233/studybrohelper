@@ -1,0 +1,242 @@
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+// Tier limits
+const FREE_MAX_QUESTIONS = 10;
+const PREMIUM_MAX_QUESTIONS = 20;
+const FREE_DAILY_QUIZZES = 7;
+const PREMIUM_DAILY_QUIZZES = 13;
+
+serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const { conversationText, questionCount = 5, subject, strictCountMode = false } = await req.json();
+
+    if (!conversationText) {
+      return new Response(
+        JSON.stringify({ error: "conversationText is required" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Initialize Supabase client with auth header
+    const authHeader = req.headers.get('Authorization');
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    
+    let isPremium = false;
+    let userId: string | null = null;
+    let quizzesUsedToday = 0;
+
+    // Check user authentication and premium status
+    if (authHeader?.startsWith('Bearer ')) {
+      const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: authHeader } }
+      });
+
+      const token = authHeader.replace('Bearer ', '');
+      const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
+      
+      if (!claimsError && claimsData?.claims) {
+        userId = claimsData.claims.sub as string;
+        
+        // Fetch user profile
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("is_premium, quizzes_used_today, last_quiz_reset")
+          .eq("user_id", userId)
+          .single();
+
+        if (profile) {
+          isPremium = profile.is_premium === true;
+          
+          // Check if we need to reset the daily counter
+          const lastReset = profile.last_quiz_reset ? new Date(profile.last_quiz_reset) : null;
+          const now = new Date();
+          const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          
+          if (!lastReset || lastReset < today) {
+            // Reset counter for new day
+            await supabase
+              .from("profiles")
+              .update({ quizzes_used_today: 0, last_quiz_reset: now.toISOString() })
+              .eq("user_id", userId);
+            quizzesUsedToday = 0;
+          } else {
+            quizzesUsedToday = profile.quizzes_used_today || 0;
+          }
+        }
+      }
+    }
+
+    // Determine limits based on tier
+    const maxQuestions = isPremium ? PREMIUM_MAX_QUESTIONS : FREE_MAX_QUESTIONS;
+    const dailyLimit = isPremium ? PREMIUM_DAILY_QUIZZES : FREE_DAILY_QUIZZES;
+
+    // Check daily limit
+    if (quizzesUsedToday >= dailyLimit) {
+      return new Response(
+        JSON.stringify({ 
+          error: "daily_limit_reached",
+          message: "Daily quiz limit reached. Try again tomorrow or upgrade for more.",
+          quizzesUsed: quizzesUsedToday,
+          dailyLimit
+        }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Enforce strict count mode - only available for premium
+    const effectiveStrictMode = isPremium ? strictCountMode : false;
+    if (!isPremium && strictCountMode) {
+      console.log("Free user attempted strict count mode - defaulting to auto count");
+    }
+
+    // Enforce question count limits
+    let validCount = Math.min(Math.max(questionCount, 1), maxQuestions);
+    if (questionCount > maxQuestions && !isPremium) {
+      console.log(`Free user requested ${questionCount} questions, capping at ${maxQuestions}`);
+    }
+
+    // Import key rotation
+    const { callGroqWithRotation } = await import("../_shared/groq-key-manager.ts");
+
+    const systemPrompt = `You are a quiz generator. Your ONLY job is to produce clean, valid JSON quizzes.
+
+STRICT RULES:
+1. Generate EXACTLY ${validCount} multiple-choice questions based on the provided content.
+2. Questions may include math symbols (λ, Δx, hf, etc.) ONLY if they render cleanly. If a symbol cannot be rendered correctly, replace it with word form (lambda, delta x, h f). NEVER output broken LaTeX or half-rendered math.
+3. Difficulty context: ${subject || "general"}
+4. Include ONLY short explanations (1-2 sentences max). NO step-by-step solutions.
+5. Return ONLY the JSON object. NO extra text before or after.
+6. NO markdown formatting.
+7. NO LaTeX formatting ($, \\, ^, _, {}).
+8. All fields MUST be present. No missing keys. No null values.
+9. The JSON MUST be valid and parseable on the first try.
+${effectiveStrictMode ? `10. STRICT COUNT MODE: You MUST generate exactly ${validCount} questions. If the content is limited, expand using well-known, factual information related to the topic. Do NOT invent fake facts.` : `10. ADAPTIVE MODE: Target ${validCount} questions, but generate FEWER if content is too limited. Do NOT hallucinate.`}
+
+REQUIRED JSON STRUCTURE (return EXACTLY this format):
+{"questions":[{"question":"string","options":["A) option","B) option","C) option","D) option"],"correctOptionIndex":0,"explanation":"short explanation"}]}
+
+- correctOptionIndex is 0 for A, 1 for B, 2 for C, 3 for D
+- options must have exactly 4 items with A), B), C), D) prefixes
+- Return ONLY the JSON object, nothing else.`;
+
+    const response = await callGroqWithRotation(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        model: "llama-3.3-70b-versatile",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: conversationText },
+        ],
+        temperature: 0.3,
+        max_tokens: 4000,
+      }
+    );
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("Groq API error:", response.status, errorText);
+      return new Response(
+        JSON.stringify({ error: "Quiz generation failed" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const data = await response.json();
+    const content = data.choices?.[0]?.message?.content;
+
+    if (!content) {
+      return new Response(
+        JSON.stringify({ error: "No content from model" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Parse the JSON response
+    let quiz;
+    try {
+      // Clean the response - remove markdown code blocks if present
+      let cleanContent = content.trim();
+      if (cleanContent.startsWith("```json")) {
+        cleanContent = cleanContent.slice(7);
+      } else if (cleanContent.startsWith("```")) {
+        cleanContent = cleanContent.slice(3);
+      }
+      if (cleanContent.endsWith("```")) {
+        cleanContent = cleanContent.slice(0, -3);
+      }
+      cleanContent = cleanContent.trim();
+
+      const parsed = JSON.parse(cleanContent);
+
+      // Handle both old array format and new object format
+      const questionsArray = Array.isArray(parsed) ? parsed : (parsed.questions || []);
+      
+      if (!Array.isArray(questionsArray) || questionsArray.length === 0) {
+        throw new Error("No questions found in response");
+      }
+
+      // Ensure each question has required fields and normalize format
+      quiz = questionsArray.map((q: any, i: number) => {
+        // Convert correctOptionIndex to answer letter if present
+        let answer = q.answer;
+        if (typeof q.correctOptionIndex === 'number') {
+          answer = ['A', 'B', 'C', 'D'][q.correctOptionIndex] || 'A';
+        }
+        
+        return {
+          question: q.question || `Question ${i + 1}`,
+          options: Array.isArray(q.options) ? q.options.slice(0, 4) : ["A) Option A", "B) Option B", "C) Option C", "D) Option D"],
+          answer: answer || "A",
+          explanation: q.explanation || "This is the correct answer based on the material.",
+        };
+      });
+
+    } catch (parseError) {
+      console.error("JSON parse error:", parseError, "Content:", content);
+      return new Response(
+        JSON.stringify({ error: "Failed to parse quiz response" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Increment quiz usage counter if authenticated
+    if (userId && authHeader) {
+      const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: authHeader } }
+      });
+      
+      await supabase
+        .from("profiles")
+        .update({ quizzes_used_today: quizzesUsedToday + 1 })
+        .eq("user_id", userId);
+    }
+
+    return new Response(
+      JSON.stringify({ 
+        quiz,
+        quizzesUsed: quizzesUsedToday + 1,
+        dailyLimit,
+        isPremium
+      }),
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+
+  } catch (error) {
+    console.error("Quiz generation error:", error);
+    return new Response(
+      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
+      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+});

@@ -1,0 +1,279 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import '@fontsource/space-grotesk/400.css';
+@import '@fontsource/space-grotesk/500.css';
+@import '@fontsource/space-grotesk/600.css';
+@import '@fontsource/space-grotesk/700.css';
+
+@layer base {
+  :root {
+    /* StudyBro AI Dark Theme - Default */
+    --background: 240 10% 4%;
+    --foreground: 0 0% 95%;
+
+    --card: 240 8% 8%;
+    --card-foreground: 0 0% 95%;
+
+    --popover: 240 8% 8%;
+    --popover-foreground: 0 0% 95%;
+
+    /* Electric Lime - Primary Brand Color */
+    --primary: 82 100% 67%;
+    --primary-foreground: 240 10% 4%;
+
+    /* Cyan Blue - Secondary Accent */
+    --secondary: 187 100% 42%;
+    --secondary-foreground: 0 0% 98%;
+
+    --muted: 240 6% 15%;
+    --muted-foreground: 240 5% 55%;
+
+    --accent: 187 100% 42%;
+    --accent-foreground: 0 0% 98%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 6% 20%;
+    --input: 240 6% 20%;
+    --ring: 82 100% 67%;
+
+    --radius: 1rem;
+
+    /* Custom StudyBro tokens */
+    --neon-glow: 82 100% 67%;
+    --cyan-glow: 187 100% 42%;
+    --surface-elevated: 240 8% 12%;
+    --surface-overlay: 240 10% 6%;
+    
+    /* Gradients */
+    --gradient-primary: linear-gradient(135deg, hsl(82 100% 67%) 0%, hsl(100 80% 50%) 100%);
+    --gradient-secondary: linear-gradient(135deg, hsl(187 100% 42%) 0%, hsl(200 100% 50%) 100%);
+    --gradient-card: linear-gradient(145deg, hsl(240 8% 10%) 0%, hsl(240 8% 6%) 100%);
+    --gradient-hero: linear-gradient(180deg, hsl(240 10% 6%) 0%, hsl(240 10% 3%) 100%);
+    
+    /* Shadows */
+    --shadow-neon: 0 0 30px hsl(82 100% 67% / 0.3), 0 0 60px hsl(82 100% 67% / 0.1);
+    --shadow-cyan: 0 0 30px hsl(187 100% 42% / 0.3), 0 0 60px hsl(187 100% 42% / 0.1);
+    --shadow-card: 0 4px 24px hsl(0 0% 0% / 0.4);
+    --shadow-button: 0 4px 20px hsl(82 100% 67% / 0.25);
+
+    --sidebar-background: 240 8% 6%;
+    --sidebar-foreground: 0 0% 95%;
+    --sidebar-primary: 82 100% 67%;
+    --sidebar-primary-foreground: 240 10% 4%;
+    --sidebar-accent: 240 6% 15%;
+    --sidebar-accent-foreground: 0 0% 95%;
+    --sidebar-border: 240 6% 20%;
+    --sidebar-ring: 82 100% 67%;
+  }
+
+  .light {
+    --background: 0 0% 98%;
+    --foreground: 240 10% 4%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 4%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 4%;
+
+    --primary: 82 100% 40%;
+    --primary-foreground: 0 0% 98%;
+
+    --secondary: 187 80% 35%;
+    --secondary-foreground: 0 0% 98%;
+
+    --muted: 240 5% 92%;
+    --muted-foreground: 240 5% 40%;
+
+    --accent: 187 80% 35%;
+    --accent-foreground: 0 0% 98%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 6% 85%;
+    --input: 240 6% 85%;
+    --ring: 82 100% 40%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Space Grotesk', system-ui, sans-serif;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-card/80 backdrop-blur-xl border border-border/50 rounded-2xl;
+    background: linear-gradient(145deg, hsl(var(--card) / 0.9) 0%, hsl(var(--card) / 0.6) 100%);
+  }
+
+  .neon-border {
+    @apply border border-primary/30;
+    box-shadow: 0 0 20px hsl(var(--primary) / 0.15), inset 0 0 20px hsl(var(--primary) / 0.05);
+  }
+
+  .neon-glow {
+    box-shadow: var(--shadow-neon);
+  }
+
+  .cyan-glow {
+    box-shadow: var(--shadow-cyan);
+  }
+
+  .text-gradient {
+    @apply bg-clip-text text-transparent;
+    background-image: var(--gradient-primary);
+  }
+
+  .text-gradient-cyan {
+    @apply bg-clip-text text-transparent;
+    background-image: var(--gradient-secondary);
+  }
+
+  .pulse-ring {
+    animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  @keyframes pulse-ring {
+    0%, 100% {
+      box-shadow: 0 0 0 0 hsl(var(--primary) / 0.4);
+    }
+    50% {
+      box-shadow: 0 0 0 20px hsl(var(--primary) / 0);
+    }
+  }
+
+  .float-animation {
+    animation: float 3s ease-in-out infinite;
+  }
+
+  @keyframes float {
+    0%, 100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+
+  .shake-animation {
+    animation: shake 0.5s ease-in-out;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+
+  .slide-up {
+    animation: slideUp 0.5s ease-out forwards;
+  }
+
+  @keyframes slideUp {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-muted/30 rounded-full;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-primary/30 rounded-full hover:bg-primary/50 transition-colors;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* KaTeX Math Styling */
+.math-solution .katex {
+  font-size: 1.1em;
+  color: hsl(var(--foreground));
+}
+
+.math-solution .katex-display {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: hsl(var(--muted) / 0.5);
+  border-radius: var(--radius);
+  border-left: 3px solid hsl(var(--primary));
+  overflow-x: auto;
+}
+
+.math-solution .katex-display > .katex {
+  font-size: 1.2em;
+}
+
+/* Boxed answers - highlight final results */
+.math-solution .katex .boxed,
+.math-solution .katex .fbox {
+  border: 2px solid hsl(var(--primary));
+  background: hsl(var(--primary) / 0.1);
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+}
+
+/* Color-coded math elements */
+.math-solution .katex .mord.text {
+  color: hsl(var(--foreground));
+}
+
+.math-solution .katex .mbin,
+.math-solution .katex .mrel {
+  color: hsl(var(--secondary));
+}
+
+.math-solution .katex .mop {
+  color: hsl(var(--primary));
+}
+
+/* Fraction styling */
+.math-solution .katex .mfrac .frac-line {
+  background: hsl(var(--primary));
+}
+
+/* Radical styling */
+.math-solution .katex .sqrt-sign {
+  color: hsl(var(--primary));
+}
